@@ -1,0 +1,46 @@
+COLLECT EMAILS IN YOUR OWN GOOGLE SHEET (optional, free, about 5 minutes)
+
+1. Create a new Google Sheet. Name it "Burn & Bloom waitlist".
+2. In the Sheet: Extensions > Apps Script. Delete what's there and paste the code below.
+3. Click Deploy > New deployment > type "Web app".
+   Execute as: Me.   Who has access: Anyone.
+   Click Deploy and approve the permission.
+4. Copy the web app URL (it ends in /exec).
+5. Open index.html, find   const SHEET_URL = '';   and paste the URL between the quotes.
+6. Upload the site again and send yourself a test signup.
+
+Keep the Sheet private. It holds people's emails: use them only for the launch,
+and delete someone's row if they ask.
+
+------------------------------ code ------------------------------
+
+function doPost(e) {
+  var reply = function (ok) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: ok }))
+      .setMimeType(ContentService.MimeType.JSON);
+  };
+  var lock = LockService.getScriptLock();
+  try {
+    var d = JSON.parse(e.postData.contents);
+    if (d.website) return reply(true); // hidden field only bots fill in
+    var email = String(d.email || '').trim().toLowerCase().slice(0, 120);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(false);
+    // stops a signup from being read as a spreadsheet formula
+    var safe = function (v) {
+      v = String(v || '').slice(0, 120);
+      return /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
+    };
+    lock.waitLock(10000);
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    if (sheet.getLastRow() === 0) sheet.appendRow(['Date', 'Name', 'Email']);
+    var n = sheet.getLastRow() - 1;
+    var seen = n > 0 && sheet.getRange(2, 3, n, 1).getValues()
+      .some(function (r) { return String(r[0]) === email; });
+    if (!seen) sheet.appendRow([new Date(), safe(d.name), safe(email)]);
+    return reply(true);
+  } catch (err) {
+    return reply(false);
+  } finally {
+    lock.releaseLock();
+  }
+}
